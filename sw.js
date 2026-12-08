@@ -1,4 +1,4 @@
-var VERSION = "auremakk-2026-12-07-63";
+var VERSION = "auremakk-2026-12-07-64";
 
 var BASE = "auremakk-base-" + VERSION, PESADO = "auremakk-pesado-3";
 
