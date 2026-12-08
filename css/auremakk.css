@@ -1176,3 +1176,6 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
   .h-opciones,.texto-lado,.mk-hoja,[data-anuncio="columna"] .anuncio-columna{position:static!important}
 }
 .h-opciones > .boton-principal:nth-child(1 of :not([hidden])){margin-top:0}
+.sin-anuncio-pagina .anuncio,.sin-anuncio-pagina .capa-anuncio,.sin-anuncio-pagina .texto-lado{display:none!important}
+.sin-anuncio-pagina .texto-cuerpo{grid-template-columns:minmax(0,760px)}
+.sin-anuncio-pagina .portada > .anuncio-franja + .cierre{margin-top:0}
