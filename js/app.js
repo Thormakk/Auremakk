@@ -1674,12 +1674,13 @@
     var valor = multi ? ninguna ? "Ninguna" : "Todas" : items[inicial];
     var idiomas = rotulo === "Idioma del audio";
     if (idiomas) {
-      var pag = (document.documentElement.lang || "es").slice(0, 2), cd = function(x) {
+      var ORDEN = [ "id", "cs", "de", "en", "es", "fr", "it", "nl", "pl", "pt", "sk", "sv", "tr", "ru", "uk", "hi", "zh", "ja", "ko" ];
+      var cd = function(x) {
         var c = BANDERA[x.toLowerCase()];
-        return c ? c === pag ? " " : c : "";
+        return c ? ORDEN.indexOf(c) : -1;
       };
       items = items.slice().sort(function(x, y) {
-        return cd(x) < cd(y) ? -1 : cd(x) > cd(y) ? 1 : 0;
+        return cd(x) - cd(y);
       });
     }
     return '<div class="desp' + (idiomas ? " desp-idiomas" : "") + '" data-multi="' + (multi ? 1 : 0) + '">' + '<button type="button" class="desp-boton" aria-haspopup="listbox" aria-expanded="false" aria-controls="' + id + '">' + '<span class="desp-texto"><span class="desp-rotulo">' + esc(rotulo) + '</span> <span class="desp-valor">' + esc(valor) + "</span></span>" + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' + '<ul class="desp-lista" id="' + id + '" role="listbox"' + (multi ? ' aria-multiselectable="true"' : "") + ' aria-label="' + esc(rotulo) + '" hidden>' + items.map(function(it, k) {

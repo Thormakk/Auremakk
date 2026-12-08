@@ -1145,7 +1145,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .desp-idiomas .desp-lista li{display:flex;align-items:center;gap:7px;min-width:0;border:1px solid var(--linea2);border-radius:6px;background:var(--bg);color:var(--tx);padding:7px 8px;font-size:13px;line-height:1.25;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:border-color .2s,background .2s,color .2s}
 .desp-idiomas .desp-lista li::before,.desp-idiomas .desp-lista li[aria-selected="true"]::before{display:none}
 .desp-idiomas .desp-lista li:hover,.desp-idiomas .desp-lista li:focus{border-color:var(--acento);background:var(--hueco)}
-.desp-idiomas .desp-lista li[aria-selected="true"]{border-color:var(--acento);color:var(--acento);font-weight:600}
+.desp-idiomas .desp-lista li[aria-selected="true"],.desp-idiomas .desp-lista li[aria-selected="true"]:hover{background:var(--acento);border-color:var(--acento);color:var(--hoja);font-weight:700}   
 .desp-idiomas .desp-lista li img{width:20px;height:20px;border-radius:50%;object-fit:cover;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.12)}
 .desp-idiomas .desp-lista li svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5}
 .desp-idiomas .desp-boton{transition:border-radius .46s var(--resorte),border-color .46s var(--resorte)}
@@ -1172,5 +1172,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .onda.moviendo,.onda.moviendo .onda-parte{cursor:grabbing}
 .onda-parte-x{position:absolute;top:3px;right:3px;width:20px;height:20px;padding:0;border:0;border-radius:50%;background:var(--hoja);color:var(--acento);font-size:15px;line-height:20px;text-align:center;cursor:pointer;opacity:.85}
 .onda-parte-x:hover,.onda-parte-x:focus-visible{opacity:1;background:var(--acento);color:var(--hoja);outline:none}
-@media not all and (hover:hover) and (pointer:fine){.h-opciones,.texto-lado,.mk-hoja,[data-anuncio="columna"] .anuncio-columna{position:static!important}}
+@media not all and (hover:hover) and (pointer:fine){
+  .h-opciones,.texto-lado,.mk-hoja,[data-anuncio="columna"] .anuncio-columna{position:static!important}
+}
 .h-opciones > .boton-principal:nth-child(1 of :not([hidden])){margin-top:0}
