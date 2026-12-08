@@ -1172,3 +1172,5 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .onda.moviendo,.onda.moviendo .onda-parte{cursor:grabbing}
 .onda-parte-x{position:absolute;top:3px;right:3px;width:20px;height:20px;padding:0;border:0;border-radius:50%;background:var(--hoja);color:var(--acento);font-size:15px;line-height:20px;text-align:center;cursor:pointer;opacity:.85}
 .onda-parte-x:hover,.onda-parte-x:focus-visible{opacity:1;background:var(--acento);color:var(--hoja);outline:none}
+@media not all and (hover:hover) and (pointer:fine){.h-opciones,.texto-lado,.mk-hoja,[data-anuncio="columna"] .anuncio-columna{position:static!important}}
+.h-opciones > .boton-principal:nth-child(1 of :not([hidden])){margin-top:0}
