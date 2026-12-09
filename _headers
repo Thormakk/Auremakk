@@ -1,0 +1,9 @@
+# (08/12) Cloudflare: encabezados de los archivos que se entregan directo (no pasan por _worker.js).
+# Una página aislada (Audio a texto y Subtítulos con "Sin anuncios") solo arranca sus procesos aparte (trabajadores)
+# si el archivo trae COEP. En una página sin aislar no cambia nada: son archivos de este mismo sitio.
+/js/*
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin
+/vendor/*
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin

@@ -417,6 +417,8 @@ async function clave(req, env, accion) {
   });
 }
 
+const AISLADAS = new Set([ "/audio-to-text/", "/cs/titulky/", "/cs/zvuk-na-text/", "/de/audio-zu-text/", "/de/untertitel/", "/es/audio-a-texto/", "/es/subtitulos/", "/fr/audio-en-texte/", "/fr/sous-titres/", "/hi/audio-to-text/", "/hi/subtitles/", "/id/audio-ke-teks/", "/id/subtitel/", "/it/audio-in-testo/", "/it/sottotitoli/", "/ja/audio-to-text/", "/ja/subtitles/", "/ko/audio-to-text/", "/ko/subtitles/", "/nl/audio-naar-tekst/", "/nl/ondertiteling/", "/pl/audio-na-tekst/", "/pl/napisy/", "/pt/audio-para-texto/", "/pt/legendas/", "/ru/audio-to-text/", "/ru/subtitles/", "/sk/titulky/", "/sk/zvuk-na-text/", "/subtitles/", "/sv/ljud-till-text/", "/sv/undertexter/", "/tr/altyazilar/", "/tr/sesten-metne/", "/uk/audio-to-text/", "/uk/subtitles/", "/zh/audio-to-text/", "/zh/subtitles/" ]);
+
 const DIAS_PRUEBA = 14;
 
 const ORIGEN_APP = /^(http:\/\/aure\.localhost|aure:\/\/localhost|tauri:\/\/localhost)$/;
@@ -618,7 +620,8 @@ export default {
       }, 500);
     }
     const resp = await env.ASSETS.fetch(req);
-    if (/^\/(audio-a-texto|subtitulos)(\/|\/index\.html)?$/.test(url.pathname) && /(?:^|;\s*)auremakk-nucleos=1/.test(req.headers.get("cookie") || "")) {
+    const pagina = url.pathname.replace(/index\.html$/, "");
+    if (AISLADAS.has(pagina) && /(?:^|;\s*)auremakk-nucleos=1/.test(req.headers.get("cookie") || "")) {
       const r2 = new Response(resp.body, resp);
       r2.headers.set("Cross-Origin-Opener-Policy", "same-origin");
       r2.headers.set("Cross-Origin-Embedder-Policy", "require-corp");
@@ -626,17 +629,9 @@ export default {
       r2.headers.set("Cache-Control", "no-store");
       return r2;
     }
-    const propio = !/^\/(vendor|fuentes|img)\//.test(url.pathname) && /(\/|\.html|\.css|\.js|\.mjs|\.json)$/.test(url.pathname);
-    if (/\.m?js$/.test(url.pathname)) {
-      const r3 = new Response(resp.body, resp);
-      r3.headers.set("Cross-Origin-Embedder-Policy", "require-corp");
-      r3.headers.set("Cross-Origin-Resource-Policy", "same-origin");
-      if (propio) r3.headers.set("cache-control", "no-cache");
-      return r3;
-    }
-    if (propio) {
+    if (AISLADAS.has(pagina)) {
       const r = new Response(resp.body, resp);
-      r.headers.set("cache-control", "no-cache");
+      r.headers.set("Vary", "Cookie");
       return r;
     }
     return resp;
