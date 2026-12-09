@@ -230,21 +230,61 @@
       return IMMotor.transcribir(pcm, {
         idioma: idiomaElegido(),
         tarea: tarea,
-        precision: /alta/i.test(IM.opcion("Precisión") || "") ? "alta" : "normal"
+        precision: /alta/i.test(IM.opcion("Precisión") || "") ? "alta" : "normal",
+        hablantes: quienHabla()
       }, avanceVoz(av, texto));
+    }).then(function(r) {
+      return traducirSiPide(r, av);
     });
   }
   function tramosLimpios(r) {
-    return r.tramos.map(function(t, i) {
+    if (r.limpios) return r.limpios;
+    return r.limpios = r.tramos.map(function(t, i) {
       var ini = t.t[0] || 0, fin = t.t[1] != null ? t.t[1] : r.tramos[i + 1] ? r.tramos[i + 1].t[0] : r.segundos;
       return {
         ini: ini,
         fin: Math.max(fin, ini + .5),
-        x: t.x.trim()
+        x: t.x.trim(),
+        h: t.h != null ? t.h : null
       };
     }).filter(function(t) {
       return t.x;
     });
+  }
+  function T(s, a) {
+    return window.IMT ? window.IMT(s, a) : a ? s.replace(/\{(\d)\}/g, function(m, n) {
+      return a[+n];
+    }) : s;
+  }
+  function quienHabla() {
+    var v = IM.opcion("Quién habla") || "";
+    if (!v || /^no$/i.test(v.trim())) return "";
+    return (v.match(/\d+/) || [])[0] || "auto";
+  }
+  function traducirSiPide(r, av) {
+    var v = (IM.opcion("Traducir a") || "").trim().toLowerCase();
+    if (!v || /^no /.test(v) || !IMMotor.traducir) return r;
+    var a = IMMotor.codigoIdioma(v);
+    if (!a || a === r.codigo) return r;
+    var l = tramosLimpios(r);
+    av(T("Preparando la traducción…"));
+    return IMMotor.traducir(l.map(function(t) {
+      return t.x;
+    }), r.codigo || "", a, function(d) {
+      if (d.fase === "traduccion") av(T("Traduciendo") + ": " + porc(d.hecho, d.total) + " %. " + T("No cierres la app."));
+    }).then(function(tx) {
+      l.forEach(function(t, i) {
+        if (tx[i]) t.x = tx[i];
+      });
+      r.traducidoA = a;
+      return r;
+    });
+  }
+  function persona(r, h) {
+    return r.nombres && r.nombres[h] || T("Persona {0}", [ h + 1 ]);
+  }
+  function conPersona(r, t) {
+    return t.h != null ? persona(r, t.h) + ": " + t.x : t.x;
   }
   function hms(s, sep) {
     var ms = Math.round(s * 1e3), h = Math.floor(ms / 36e5), m = Math.floor(ms % 36e5 / 6e4), se = Math.floor(ms % 6e4 / 1e3), r = ms % 1e3;
@@ -257,27 +297,29 @@
   }
   function srt(r) {
     return tramosLimpios(r).map(function(t, i) {
-      return i + 1 + "\n" + hms(t.ini, ",") + " --\x3e " + hms(t.fin, ",") + "\n" + t.x + "\n";
+      return i + 1 + "\n" + hms(t.ini, ",") + " --\x3e " + hms(t.fin, ",") + "\n" + conPersona(r, t) + "\n";
     }).join("\n");
   }
   function vtt(r) {
     return "WEBVTT\n\n" + tramosLimpios(r).map(function(t) {
-      return hms(t.ini, ".") + " --\x3e " + hms(t.fin, ".") + "\n" + t.x + "\n";
+      return hms(t.ini, ".") + " --\x3e " + hms(t.fin, ".") + "\n" + conPersona(r, t) + "\n";
     }).join("\n");
   }
   function conMarcas(r) {
     return tramosLimpios(r).map(function(t) {
-      return "[" + aTiempo(t.ini) + "] " + t.x;
+      return "[" + aTiempo(t.ini) + "] " + conPersona(r, t);
     });
   }
   function parrafos(r) {
-    var out = [], cur = "", ult = 0;
+    var out = [], cur = "", ult = 0, quien = null;
     tramosLimpios(r).forEach(function(t) {
-      if (cur && (t.ini - ult > 2 || cur.length > 600) && /[.?!…]$/.test(cur)) {
+      var cambia = t.h != null && t.h !== quien;
+      if (cur && (cambia || (t.ini - ult > 2 || cur.length > 600) && /[.?!…]$/.test(cur))) {
         out.push(cur);
         cur = "";
       }
-      cur = cur ? cur + " " + t.x : t.x;
+      if (!cur) cur = (cambia ? persona(r, t.h) + ": " : "") + t.x; else cur = cur + " " + t.x;
+      if (t.h != null) quien = t.h;
       ult = t.fin;
     });
     if (cur) out.push(cur);
@@ -340,10 +382,10 @@
   }
   var EXT_VIDEO = /\.(mp4|m4v|mov|webm|mkv|ogv|avi)$/i;
   function vistaSubtitulos(cont) {
-    cont.innerHTML = '<div class="texto-res" hidden><div class="texto-cab"><p class="texto-tit"></p><button type="button" class="boton-borde" data-copiar>Copiar</button></div>' + '<div class="sub-rep" hidden></div><div class="trans-cuerpo sub-lista" tabindex="0"></div><p class="trans-aviso">La transcripción la hace un modelo de inteligencia artificial liviano, pensado para funcionar en el navegador, y puede tener errores, sobre todo en nombres propios y palabras poco comunes.</p></div>';
-    var caja = $(".texto-res", cont), rep = $(".sub-rep", caja), lista = $(".sub-lista", caja), url = "", medio = null, tramos = [], act = -1, banda = null, giro = 0;
+    cont.innerHTML = '<div class="texto-res" hidden><div class="texto-cab"><p class="texto-tit"></p><button type="button" class="boton-borde" data-copiar>Copiar</button></div>' + '<div class="sub-rep" hidden></div><p class="ed-ayuda" hidden></p><div class="trans-cuerpo sub-lista" tabindex="0"></div><p class="trans-aviso">La transcripción la hace un modelo de inteligencia artificial liviano, pensado para funcionar en el navegador, y puede tener errores, sobre todo en nombres propios y palabras poco comunes.</p></div>';
+    var caja = $(".texto-res", cont), rep = $(".sub-rep", caja), lista = $(".sub-lista", caja), url = "", medio = null, tramos = [], act = -1, banda = null, giro = 0, ed = null;
     $("[data-copiar]", caja).addEventListener("click", function() {
-      var b = this, t = lista.innerText;
+      var b = this, t = ed ? ed.copiar() : lista.innerText;
       (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function() {
         b.textContent = "Copiado";
         setTimeout(function() {
@@ -365,7 +407,7 @@
       var ant = act >= 0 && lista.children[act];
       if (ant) ant.classList.remove("sub-ahora");
       act = i;
-      if (banda) banda.textContent = i >= 0 ? tramos[i].x : "";
+      if (banda) banda.textContent = i >= 0 ? ed ? conPersona(ed.r, tramos[i]) : tramos[i].x : "";
       var p = i >= 0 && lista.children[i];
       if (p) {
         p.classList.add("sub-ahora");
@@ -381,6 +423,14 @@
       giro = medio && !medio.paused ? requestAnimationFrame(bucle) : 0;
     }
     lista.addEventListener("click", function(e) {
+      if (ed) {
+        var chip = e.target.closest(".ed-p");
+        if (chip) {
+          renombrar(chip);
+          return;
+        }
+        if (e.target.closest(".ed-x")) return;
+      }
       var p = e.target.closest("p[data-i]");
       if (!p || !medio) return;
       medio.currentTime = tramos[+p.dataset.i].ini + .01;
@@ -388,6 +438,66 @@
       var r = medio.play();
       if (r && r.catch) r.catch(function() {});
     });
+    var espera = 0;
+    function avisarCambio() {
+      clearTimeout(espera);
+      espera = setTimeout(function() {
+        if (ed) ed.cambio();
+      }, 400);
+    }
+    lista.addEventListener("input", function(e) {
+      var x = ed && e.target.closest(".ed-x");
+      if (!x) return;
+      var i = +x.closest("p[data-i]").dataset.i;
+      tramos[i].x = x.textContent.replace(/\s+/g, " ").trim();
+      if (i === act && banda) banda.textContent = conPersona(ed.r, tramos[i]);
+      avisarCambio();
+    });
+    lista.addEventListener("keydown", function(e) {
+      if (ed && e.key === "Enter" && e.target.closest(".ed-x")) {
+        e.preventDefault();
+        e.target.blur();
+      }
+    });
+    function chips(h) {
+      $$('.ed-p[data-h="' + h + '"]', lista).forEach(function(c) {
+        c.textContent = persona(ed.r, h);
+      });
+    }
+    function renombrar(chip) {
+      if (chip.querySelector("input")) return;
+      var h = +chip.dataset.h, ant = persona(ed.r, h);
+      chip.innerHTML = '<input type="text" class="ed-nombre" maxlength="40" spellcheck="false">';
+      var inp = $("input", chip);
+      inp.value = ant;
+      inp.focus();
+      inp.select();
+      var listo = false;
+      function fin(guardar) {
+        if (listo) return;
+        listo = true;
+        var v = inp.value.replace(/\s+/g, " ").trim();
+        ed.r.nombres = ed.r.nombres || {};
+        if (guardar && v && v !== T("Persona {0}", [ h + 1 ])) ed.r.nombres[h] = v; else if (guardar && !v) delete ed.r.nombres[h];
+        chips(h);
+        if (guardar && v !== ant) {
+          if (banda && act >= 0) banda.textContent = conPersona(ed.r, tramos[act]);
+          ed.cambio();
+        }
+      }
+      inp.addEventListener("keydown", function(e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          fin(true);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          fin(false);
+        }
+      });
+      inp.addEventListener("blur", function() {
+        fin(true);
+      });
+    }
     function sinReproductor() {
       rep.hidden = true;
       rep.innerHTML = "";
@@ -442,10 +552,17 @@
       medio.src = url;
       rep.hidden = false;
     }
-    return function(f, lineas, tr) {
+    return function(f, lineas, tr, edicion) {
       $(".texto-tit", caja).textContent = f.name;
       tramos = tr;
-      lista.innerHTML = lineas.map(function(l, i) {
+      ed = edicion || null;
+      lista.classList.toggle("ed-lista", !!ed);
+      var ayuda = $(".ed-ayuda", caja);
+      ayuda.hidden = !ed;
+      if (ed) ayuda.textContent = T("Tocá un texto para corregirlo y el nombre de una persona para cambiarlo. Los cambios pasan al archivo del resultado.");
+      if (ed) lista.innerHTML = tr.map(function(t, i) {
+        return '<p data-i="' + i + '"><button type="button" class="ed-t" title="' + esc(T("Escuchar desde acá")) + '">' + esc(aTiempo(t.ini)) + "</button>" + (t.h != null ? '<button type="button" class="ed-p" data-h="' + t.h + '" title="' + esc(T("Cambiar el nombre")) + '">' + esc(persona(ed.r, t.h)) + "</button>" : "") + '<span class="ed-x" contenteditable="plaintext-only" spellcheck="true">' + esc(t.x) + "</span></p>";
+      }).join(""); else lista.innerHTML = lineas.map(function(l, i) {
         return '<p data-i="' + i + '">' + esc(l) + "</p>";
       }).join("");
       lista.scrollTop = 0;
@@ -478,28 +595,48 @@
     indonesian: "indonesio"
   };
   function queIdioma(r) {
+    var a = r.traducidoA && window.IMMotor && IMMotor.nombreIdioma ? NOMBRE_IDIOMA[IMMotor.nombreIdioma(r.traducidoA)] : "";
+    if (a && NOMBRE_IDIOMA[r.idioma]) return "Idioma: " + NOMBRE_IDIOMA[r.idioma] + ". Traducción: " + a + ".";
     return NOMBRE_IDIOMA[r.idioma] ? "Idioma: " + NOMBRE_IDIOMA[r.idioma] + "." : "";
+  }
+  function enApp() {
+    return !!window.AUREMAKK_ESCRITORIO;
   }
   H["audio-a-texto"] = {
     montar: function(cont) {
-      this.ver = vistaTexto(cont);
+      this.ver = enApp() ? vistaSubtitulos(cont) : vistaTexto(cont);
     },
     procesar: function() {
       var ver = this.ver, marcas = /con marcas/i.test(IM.opcion("Marcas de tiempo") || ""), word = /Word/.test(IM.opcion("Formato") || "");
       cadaAudio("Pasando a texto", function(f, i, av) {
         return oirTexto(f, av, "transcribe", "Pasando a texto").then(function(r) {
-          var lineas = marcas ? conMarcas(r) : parrafos(r);
-          ver(f.name, lineas);
           var nota = queIdioma(r);
-          return word ? {
-            nombre: base(f.name) + ".docx",
-            blob: docx(lineas),
-            nota: nota
-          } : {
-            nombre: base(f.name) + ".txt",
-            blob: txt(lineas.join(marcas ? "\n" : "\n\n") + "\n"),
-            nota: nota
-          };
+          function lineas() {
+            return marcas ? conMarcas(r) : parrafos(r);
+          }
+          function archivo() {
+            var l = lineas();
+            return word ? {
+              nombre: base(f.name) + ".docx",
+              blob: docx(l),
+              nota: nota
+            } : {
+              nombre: base(f.name) + ".txt",
+              blob: txt(l.join(marcas ? "\n" : "\n\n") + "\n"),
+              nota: nota
+            };
+          }
+          if (enApp()) ver(f, null, tramosLimpios(r), {
+            r: r,
+            copiar: function() {
+              return lineas().join(marcas ? "\n" : "\n\n");
+            },
+            cambio: function() {
+              var a = archivo();
+              IM.cambiarResultado(a.nombre, a.blob);
+            }
+          }); else ver(f.name, lineas());
+          return archivo();
         });
       }, {
         zip: false
@@ -514,23 +651,48 @@
       var ver = this.ver, fo = IM.opcion("Formato") || "SRT";
       cadaAudio("Generando los subtítulos", function(f, i, av) {
         return oirTexto(f, av, "transcribe", "Generando los subtítulos").then(function(r) {
-          ver(f, conMarcas(r), tramosLimpios(r));
-          var out = [], nota = queIdioma(r);
-          if (/SRT|dos/i.test(fo)) out.push({
-            nombre: base(f.name) + ".srt",
-            blob: new Blob([ srt(r) ], {
-              type: "application/x-subrip"
-            }),
-            nota: nota
-          });
-          if (/VTT|dos/i.test(fo)) out.push({
-            nombre: base(f.name) + ".vtt",
-            blob: new Blob([ vtt(r) ], {
-              type: "text/vtt"
-            }),
-            nota: nota
-          });
-          return out;
+          var nota = queIdioma(r);
+          var adentro = enApp() && /dentro/i.test(fo) && IMMotor.subtitularVideo && (/^video\//.test(f.type) || EXT_VIDEO.test(f.name));
+          function archivos() {
+            var out = [];
+            if (adentro) return IMMotor.subtitularVideo(f, srt(r), r.traducidoA || r.codigo || "").then(function(v) {
+              return [ {
+                nombre: base(f.name) + "." + v.ext,
+                blob: v.blob,
+                nota: nota
+              } ];
+            });
+            if (/SRT|dos/i.test(fo) || enApp() && /dentro/i.test(fo)) out.push({
+              nombre: base(f.name) + ".srt",
+              blob: new Blob([ srt(r) ], {
+                type: "application/x-subrip"
+              }),
+              nota: nota
+            });
+            if (/VTT|dos/i.test(fo)) out.push({
+              nombre: base(f.name) + ".vtt",
+              blob: new Blob([ vtt(r) ], {
+                type: "text/vtt"
+              }),
+              nota: nota
+            });
+            return out;
+          }
+          if (enApp()) ver(f, null, tramosLimpios(r), {
+            r: r,
+            copiar: function() {
+              return conMarcas(r).join("\n");
+            },
+            cambio: function() {
+              Promise.resolve(archivos()).then(function(l) {
+                l.forEach(function(a) {
+                  IM.cambiarResultado(a.nombre, a.blob);
+                });
+              });
+            }
+          }); else ver(f, conMarcas(r), tramosLimpios(r));
+          if (adentro) av(T("Sumando los subtítulos al video…"));
+          return archivos();
         });
       }, {
         zip: false,

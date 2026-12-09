@@ -1168,6 +1168,73 @@
   botonHerr.addEventListener("click", function() {
     if (panel.hidden) abrirPanel(); else cerrarPanel();
   });
+  window.IMPanel = {
+    abrir: abrirPanel,
+    cerrar: cerrarPanel
+  };
+  if (!window.AUREMAKK_ESCRITORIO && panel && $("#grilla", panel)) (function() {
+    var env = $(".envoltura", panel), grilla = $("#grilla", panel);
+    var sin = function(t) {
+      return String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    };
+    env.insertAdjacentHTML("afterbegin", '<label class="buscar-herr"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>' + '<input type="search" placeholder="Herramientas" aria-label="Herramientas" autocomplete="off"><kbd data-no-traducir>Ctrl K</kbd></label><p class="buscar-nada" role="status" hidden></p>');
+    var inp = $(".buscar-herr input", env), nada = $(".buscar-nada", env);
+    function filtrar() {
+      var q = sin(inp.value.trim()), hay = 0;
+      $$(".herr", grilla).forEach(function(a) {
+        var h = C.herramientas && C.herramientas[a.dataset.slug];
+        var t = sin(a.textContent + " " + (h ? h.nombre : ""));
+        var si = !q || t.indexOf(q) >= 0;
+        a.classList.toggle("oculta-busq", !si);
+        if (si) hay++;
+      });
+      $$(".grupo", grilla).forEach(function(g) {
+        g.classList.toggle("oculta-busq", !!q && !$(".herr:not(.oculta-busq)", g));
+      });
+      nada.hidden = !q || hay > 0;
+      if (q && !hay) {
+        var m = "No hay herramientas con «{0}».";
+        nada.textContent = (window.TR ? TR(m) : m).split("{0}").join(inp.value.trim());
+      }
+    }
+    inp.addEventListener("input", filtrar);
+    inp.addEventListener("keydown", function(e) {
+      if (e.key === "Escape") {
+        if (inp.value) {
+          inp.value = "";
+          filtrar();
+          e.stopPropagation();
+        }
+      } else if (e.key === "Enter") {
+        var a = $(".herr:not(.oculta-busq)", grilla);
+        if (a) {
+          e.preventDefault();
+          a.click();
+        }
+      }
+    });
+    new MutationObserver(function() {
+      if (panel.hidden && inp.value) {
+        inp.value = "";
+        filtrar();
+      }
+    }).observe(panel, {
+      attributes: true,
+      attributeFilter: [ "hidden" ]
+    });
+    document.addEventListener("keydown", function(e) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "k" || e.key === "K")) {
+        e.preventDefault();
+        abrirPanel();
+        setTimeout(function() {
+          inp.focus({
+            preventScroll: true
+          });
+          inp.select();
+        }, 60);
+      }
+    });
+  })();
   panel.addEventListener("click", function(e) {
     var a = e.target.closest(".herr");
     var carga = a && !VISTA && !a.classList.contains("actual") && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey);
@@ -1438,6 +1505,7 @@
       } catch (e) {}
       mostrar();
     };
+    window.AUREMAKK_IR = ir;
     window.addEventListener("popstate", function() {
       destino = null;
       mostrar();
@@ -2123,7 +2191,10 @@
     dp.classList.toggle("arriba", filaHaciaArriba(dp));
     if (!dp.classList.contains("arriba")) {
       var sobra = boton.getBoundingClientRect().bottom + 4 + altoDe(lista) + ESPACIO_BARRA - window.innerHeight;
-      if (sobra > 0) window.scrollBy({ top: Math.ceil(sobra), behavior: QUIETO ? "auto" : "smooth" });
+      if (sobra > 0) window.scrollBy({
+        top: Math.ceil(sobra),
+        behavior: QUIETO ? "auto" : "smooth"
+      });
       return;
     }
     var bloque = dp.closest(".h-opciones"), cab = $(".cabecera"), rc = cab ? cab.getBoundingClientRect() : null;
@@ -2550,16 +2621,24 @@
     srt: "application/x-subrip",
     vtt: "text/vtt"
   };
+  var captura = null;
   function procesar(op) {
     op = op || {};
     aviso("");
     var capa = capaEspera();
     capa.texto(op.textoInicial || "Procesando…");
     var cancelado = false, viejo = false;
-    enCurso = {
+    var forzado = false, yo;
+    enCurso = yo = {
       cancelar: function() {
         cancelado = true;
         if (op.alCancelar) op.alCancelar();
+      },
+      forzar: function() {
+        this.cancelar();
+        forzado = true;
+        capa.cerrar();
+        if (enCurso === yo) enCurso = null;
       }
     };
     capa.alCancelar(function() {
@@ -2573,12 +2652,19 @@
         return cancelado;
       });
     }).then(function(prep) {
+      if (forzado) return null;
       if (cancelado) throw {
         codigo: "cancelado"
       };
       capa.cerrar();
-      enCurso = null;
+      if (enCurso === yo) enCurso = null;
       viejo = avisoTok === avisoAntes;
+      if (captura) {
+        var cap = captura;
+        captura = null;
+        cap.ok(prep && prep.listos || []);
+        return prep;
+      }
       if (!prep || !prep.listos || !prep.listos.length) return prep;
       var l = prep.listos;
       var cruce = abrirTanda(l);
@@ -2611,6 +2697,7 @@
         return prep;
       });
     }).then(function(prep) {
+      if (forzado) return prep;
       contar({
         accion: "procesar",
         resultado: "ok"
@@ -2623,9 +2710,16 @@
       }
       return prep;
     }).catch(function(e) {
+      if (forzado) return;
       capa.cerrar();
-      enCurso = null;
+      if (enCurso === yo) enCurso = null;
       e = e || {};
+      if (captura) {
+        var cap2 = captura;
+        captura = null;
+        cap2.mal(e, e.codigo === "cancelado" ? "" : (TEXTO_ERROR[e.codigo] || TEXTO_ERROR.error)(e));
+        return;
+      }
       contar({
         accion: "procesar",
         resultado: e.codigo === "cancelado" ? "cancelado" : "error-" + String(e.codigo || "general").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40)
@@ -3247,6 +3341,117 @@
     return avisoResultados ? '<p class="aviso-res">' + esc(avisoResultados) + "</p>" : "";
   }
   window.IM = {
+    hayArchivos: function() {
+      return archivos.length > 0;
+    },
+    archivosNuevos: function(files) {
+      archivos.forEach(function(a) {
+        if (a.url) URL.revokeObjectURL(a.url);
+        soltarCopiaOrig(a.id);
+      });
+      archivos = [];
+      Array.prototype.forEach.call(files, agregarArchivo);
+      pintar();
+    },
+    capturar: function(c) {
+      captura = c;
+    },
+    capturando: function() {
+      return !!captura;
+    },
+    procesarHerramienta: function() {
+      procesarHerramienta();
+    },
+    botonListo: function() {
+      var b = $("#procesar");
+      return !!b && !b.disabled;
+    },
+    ruta: function() {
+      return {
+        tipo: ruta.tipo,
+        slug: ruta.slug || ""
+      };
+    },
+    enCurso: function() {
+      return !!enCurso;
+    },
+    cancelarProceso: function() {
+      if (enCurso && enCurso.forzar) enCurso.forzar();
+    },
+    repintarResultados: function() {
+      pintarResultados();
+    },
+    nombreSalida: function(n) {
+      return n;
+    },
+    entregarResultados: function(l, nombreZip) {
+      entregar(l, null, nombreZip);
+    },
+    resultado: function(i) {
+      return resultados[i] ? resultados[i].files.slice() : [];
+    },
+    cambiarResultado: function(nombre, blob) {
+      var x = resultados[0];
+      if (!x) return false;
+      for (var k = 0; k < x.files.length; k++) if (x.files[k].name === nombre) {
+        var v = x.files[k], n = new File([ blob ], nombre, {
+          type: blob.type || v.type
+        });
+        n._nota = v._nota;
+        x.files[k] = n;
+        pintarResultados();
+        return true;
+      }
+      return false;
+    },
+    leerOpciones: function() {
+      var o = {};
+      $$(".h-opciones .desp").forEach(function(d) {
+        var r = IM_ES($(".desp-rotulo", d)).replace(/:$/, "");
+        o[r] = d.dataset.multi === "1" ? {
+          varias: $$('li[aria-selected="true"]', d).map(function(li) {
+            return IM_ES(li);
+          })
+        } : IM_ES($(".desp-valor", d));
+      });
+      camposOpciones().forEach(function(i, k) {
+        o["#" + k] = i.type === "checkbox" || i.type === "radio" ? i.checked : i.value;
+      });
+      return o;
+    },
+    ponerOpciones: function(o) {
+      if (!o) return;
+      $$(".h-opciones .desp").forEach(function(d) {
+        var r = IM_ES($(".desp-rotulo", d)).replace(/:$/, ""), v = o[r];
+        if (v == null) return;
+        if (d.dataset.multi === "1" && v.varias) {
+          $$("li", d).forEach(function(li) {
+            li.setAttribute("aria-selected", v.varias.indexOf(IM_ES(li)) >= 0 ? "true" : "false");
+          });
+          ponerValor(d, d.dataset.valorPropio ? IMHerramientas._valorMulti(d) : valorMulti(d));
+        } else {
+          var li = $$("li", d).filter(function(x) {
+            return IM_ES(x) === v;
+          })[0];
+          if (li) elegirValor(d, li);
+        }
+      });
+      camposOpciones().forEach(function(i, k) {
+        var v = o["#" + k];
+        if (v == null) return;
+        if (i.type === "checkbox" || i.type === "radio") i.checked = !!v; else i.value = v;
+        i.dispatchEvent(new Event("input", {
+          bubbles: true
+        }));
+        i.dispatchEvent(new Event("change", {
+          bubbles: true
+        }));
+      });
+      condicionarOpciones(true);
+      oyentesOpcion.forEach(function(f) {
+        f();
+      });
+    },
     agregar: function(files) {
       agregar(files);
     },
@@ -3368,6 +3573,11 @@
       return i < 0 ? 0 : i;
     }
   };
+  function camposOpciones() {
+    return $$(".h-opciones input, .h-opciones select, .h-opciones textarea").filter(function(i) {
+      return i.type !== "file" && i.type !== "password" && i.type !== "button" && i.type !== "submit";
+    });
+  }
   var FORM = '<form class="escribinos" onsubmit="return false"><h3>Escribinos</h3><p>Contanos qué pasó, qué mejorarías o lo que quieras preguntar.</p>' + '<label>Tu mensaje<textarea rows="4"></textarea></label><label>Tu correo (opcional: dejalo solo si querés que te respondamos)<input type="email"></label>' + '<button type="submit" class="boton-principal">Enviar</button><p class="enviado" hidden>Recibido. Gracias por escribirnos.</p><p class="form-error" role="alert" hidden></p></form>';
   var configSitio = null;
   function config() {
@@ -3925,15 +4135,12 @@
     });
   }
 })();
-/* (08/12/2026, revisión de AdSense; Marcelo aprobó) El cuadro de espera nunca tapa un anuncio: mientras está abierto,
-   el oscurecido deja a la vista cada anuncio (un hueco con su forma) y el cuadro va al espacio libre más cercano al
-   centro, a 56 px de cualquier anuncio (si no entra, a 16). Se recalcula en cada cuadro de animación porque el anuncio
-   de la columna se mueve al desplazar la página. Igual en Foliomakk, Imagomakk y Auremakk. */
-(function () {
+
+(function() {
   var SEP = 56, BORDE = 12, andando = false;
   function visibles() {
     var out = [], vh = innerHeight;
-    document.querySelectorAll(".anuncio").forEach(function (a) {
+    document.querySelectorAll(".anuncio").forEach(function(a) {
       if (a.closest(".procesando")) return;
       var r = a.getBoundingClientRect();
       if (r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < vh && getComputedStyle(a).visibility !== "hidden") out.push(r);
@@ -3941,21 +4148,26 @@
     return out;
   }
   function centroLibre(ads, x0, x1, alto, sep) {
-    var vh = innerHeight, tramos = [[BORDE, vh - BORDE]];
-    ads.forEach(function (r) {
+    var vh = innerHeight, tramos = [ [ BORDE, vh - BORDE ] ];
+    ads.forEach(function(r) {
       if (r.right + sep <= x0 || r.left - sep >= x1) return;
       var a = r.top - sep, b = r.bottom + sep, n = [];
-      tramos.forEach(function (t) {
-        if (b <= t[0] || a >= t[1]) n.push(t);
-        else { if (a > t[0]) n.push([t[0], a]); if (b < t[1]) n.push([b, t[1]]); }
+      tramos.forEach(function(t) {
+        if (b <= t[0] || a >= t[1]) n.push(t); else {
+          if (a > t[0]) n.push([ t[0], a ]);
+          if (b < t[1]) n.push([ b, t[1] ]);
+        }
       });
       tramos = n;
     });
     var medio = vh / 2, mejor = null, dist = 1e9;
-    tramos.forEach(function (t) {
+    tramos.forEach(function(t) {
       if (t[1] - t[0] < alto) return;
       var c = Math.min(Math.max(medio, t[0] + alto / 2), t[1] - alto / 2), d = Math.abs(c - medio);
-      if (d < dist) { dist = d; mejor = c; }
+      if (d < dist) {
+        dist = d;
+        mejor = c;
+      }
     });
     return mejor;
   }
@@ -3963,7 +4175,9 @@
     var ads = visibles(), vw = innerWidth, vh = innerHeight;
     if (ads.length) {
       var d = "M0 0H" + vw + "V" + vh + "H0Z";
-      ads.forEach(function (r) { d += "M" + r.left + " " + r.top + "H" + r.right + "V" + r.bottom + "H" + r.left + "Z"; });
+      ads.forEach(function(r) {
+        d += "M" + r.left + " " + r.top + "H" + r.right + "V" + r.bottom + "H" + r.left + "Z";
+      });
       capa.style.clipPath = "path(evenodd,'" + d + "')";
     } else capa.style.clipPath = "";
     var caja = capa.firstElementChild;
@@ -3978,14 +4192,23 @@
   }
   function vuelta() {
     var capas = document.querySelectorAll(".procesando");
-    if (!capas.length) { andando = false; return; }
+    if (!capas.length) {
+      andando = false;
+      return;
+    }
     capas.forEach(ajustar);
     requestAnimationFrame(vuelta);
   }
   function mirar() {
-    new MutationObserver(function () {
-      if (!andando && document.querySelector(".procesando")) { andando = true; requestAnimationFrame(vuelta); }
-    }).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(function() {
+      if (!andando && document.querySelector(".procesando")) {
+        andando = true;
+        requestAnimationFrame(vuelta);
+      }
+    }).observe(document.body, {
+      childList: true,
+      subtree: true
+    });
   }
   if (document.body) mirar(); else document.addEventListener("DOMContentLoaded", mirar);
 })();
