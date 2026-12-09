@@ -3186,16 +3186,10 @@
     pintarResultados();
   }
   function descargar(f) {
-    if (ESCRITORIO && window.__TAURI__) {
-      f.arrayBuffer().then(function(b) {
-        return window.__TAURI__.core.invoke("guardar", new Uint8Array(b), {
-          headers: {
-            nombre: encodeURIComponent(f.name)
-          }
-        });
-      }).catch(function(e) {
+    if (ESCRITORIO && window.AUREMAKK_GUARDAR) {
+      window.AUREMAKK_GUARDAR(f).catch(function(e) {
         aviso("No se pudo guardar " + f.name + ".");
-        console.error(e);
+        if (window.console) console.error(e);
       });
       return;
     }
@@ -3214,15 +3208,39 @@
     return '<span class="mini">' + (f.name.match(/\.(\w+)$/) || [ , "" ])[1].toUpperCase().slice(0, 4) + "</span>";
   }
   var MAX_RES = 5, VISIBLES_RES = 5;
+  if (!window.AUREMAKK_ESCRITORIO && navigator.canShare && navigator.share) {
+    var COMPARTIBLE = /^(image|audio|video)\/|^application\/pdf$|^text\/(plain|csv|html|css)$/;
+    window.AUREMAKK_PUEDE_COMPARTIR = function(files) {
+      try {
+        return files.every(function(f) {
+          return COMPARTIBLE.test(f.type) && !/\.zip$/i.test(f.name);
+        }) && navigator.canShare({
+          files: files
+        });
+      } catch (e) {
+        return false;
+      }
+    };
+    window.AUREMAKK_COMPARTIR = function(files) {
+      navigator.share({
+        files: files
+      }).catch(function(e) {
+        if (!e || e.name !== "AbortError") files.forEach(descargar);
+      });
+    };
+  }
+  function compartible(files) {
+    return !!window.AUREMAKK_COMPARTIR && (!window.AUREMAKK_PUEDE_COMPARTIR || window.AUREMAKK_PUEDE_COMPARTIR(files));
+  }
   function filaResultado(x, i) {
     if (x.files.length > 1) {
-      return '<li class="res-fila res-grupo" data-i="' + i + '">' + miniResultado(x.files[0]) + '<span class="nombre">' + x.files.length + " archivos · " + peso(pesoDe(x)) + "</span>" + '<span class="res-acc"><button type="button" class="boton-borde" data-r="bajar" data-i="' + i + '">Descargar todos (ZIP)</button>' + '<button type="button" class="quitar ver-uno" data-r="ver" data-i="' + i + '" aria-expanded="false">Ver uno por uno<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' + '<button type="button" class="quitar" data-r="quitar" data-i="' + i + '">Quitar</button></span>' + '<ul class="res-sub" hidden>' + x.files.map(function(f, j) {
+      return '<li class="res-fila res-grupo" data-i="' + i + '">' + miniResultado(x.files[0]) + '<span class="nombre">' + x.files.length + " archivos · " + peso(pesoDe(x)) + "</span>" + '<span class="res-acc"><button type="button" class="boton-borde" data-r="bajar" data-i="' + i + '">Descargar todos (ZIP)</button>' + (compartible(x.files) ? '<button type="button" class="quitar" data-r="compartir" data-i="' + i + '">Compartir</button>' : "") + '<button type="button" class="quitar ver-uno" data-r="ver" data-i="' + i + '" aria-expanded="false">Ver uno por uno<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' + '<button type="button" class="quitar" data-r="quitar" data-i="' + i + '">Quitar</button></span>' + '<ul class="res-sub" hidden>' + x.files.map(function(f, j) {
         return "<li>" + miniResultado(f) + '<span class="nombre">' + esc(f.name) + (f._nota ? '<small class="res-nota">' + esc(f._nota) + "</small>" : "") + '</span><span class="peso">' + peso(f.size) + "</span>" + '<button type="button" class="boton-borde" data-r="bajar1" data-i="' + i + '" data-j="' + j + '">Descargar</button></li>';
       }).join("") + "</ul></li>";
     }
     var f = x.files[0];
     if (/^audio\//.test(f.type) && !x.url) x.url = URL.createObjectURL(f);
-    return '<li class="res-fila' + (x.url ? " con-barra" : "") + '" data-i="' + i + '">' + miniResultado(f) + '<span class="nombre">' + (x.url ? '<span class="res-nom">' + esc(f.name) + "</span>" : esc(f.name)) + (x.nota ? '<small class="res-nota">' + esc(x.nota) + "</small>" : "") + (x.url ? '<span class="res-oye"><button type="button" class="escuchar" data-oye="r:' + x.url + '" data-dur="' + (x.dur || "") + '" data-nombre="' + esc(f.name) + '"></button>' + '<span class="oye-t"></span><button type="button" class="res-vel" aria-haspopup="menu" aria-expanded="false"></button>' + '<button type="button" class="res-parlante" data-de="r:' + x.url + '" aria-haspopup="dialog" aria-expanded="false"></button></span>' : "") + '</span><span class="peso">' + peso(f.size) + "</span>" + '<span class="res-acc"><button type="button" class="boton-borde" data-r="bajar" data-i="' + i + '">Descargar</button>' + '<button type="button" class="quitar" data-r="quitar" data-i="' + i + '">Quitar</button>' + (/^audio\//.test(f.type) ? '<button type="button" class="quitar" data-r="agregar" data-i="' + i + '">Agregar a la lista</button>' + (VISTA ? "" : '<button type="button" class="quitar" data-r="usar" data-i="' + i + '">Usar en otra herramienta</button>') : "") + "</span>" + (x.url ? barraHtml("r:" + x.url, f.name) : "") + "</li>";
+    return '<li class="res-fila' + (x.url ? " con-barra" : "") + '" data-i="' + i + '">' + miniResultado(f) + '<span class="nombre">' + (x.url ? '<span class="res-nom">' + esc(f.name) + "</span>" : esc(f.name)) + (x.nota ? '<small class="res-nota">' + esc(x.nota) + "</small>" : "") + (x.url ? '<span class="res-oye"><button type="button" class="escuchar" data-oye="r:' + x.url + '" data-dur="' + (x.dur || "") + '" data-nombre="' + esc(f.name) + '"></button>' + '<span class="oye-t"></span><button type="button" class="res-vel" aria-haspopup="menu" aria-expanded="false"></button>' + '<button type="button" class="res-parlante" data-de="r:' + x.url + '" aria-haspopup="dialog" aria-expanded="false"></button></span>' : "") + '</span><span class="peso">' + peso(f.size) + "</span>" + '<span class="res-acc"><button type="button" class="boton-borde" data-r="bajar" data-i="' + i + '">Descargar</button>' + (compartible(x.files) ? '<button type="button" class="quitar" data-r="compartir" data-i="' + i + '">Compartir</button>' : "") + '<button type="button" class="quitar" data-r="quitar" data-i="' + i + '">Quitar</button>' + (/^audio\//.test(f.type) ? '<button type="button" class="quitar" data-r="agregar" data-i="' + i + '">Agregar a la lista</button>' + (VISTA ? "" : '<button type="button" class="quitar" data-r="usar" data-i="' + i + '">Usar en otra herramienta</button>') : "") + "</span>" + (x.url ? barraHtml("r:" + x.url, f.name) : "") + "</li>";
   }
   function pintarResultados() {
     var r = $("#resultados");
@@ -3310,6 +3328,7 @@
         }
         if (b.dataset.r === "bajar") bajarBloque(x);
         if (b.dataset.r === "bajar1") descargar(x.files[+b.dataset.j]);
+        if (b.dataset.r === "compartir" && window.AUREMAKK_COMPARTIR) window.AUREMAKK_COMPARTIR(x.files);
         if (b.dataset.r === "ver") {
           var sub = $(".res-sub", filas[i]), abre = sub.hidden;
           b.setAttribute("aria-expanded", abre ? "true" : "false");
@@ -3670,7 +3689,13 @@
       boton.disabled = true;
       boton.textContent = "Enviando…";
       var ts = f.closest("#ts-respuesta"), causa = ts && $(".ts-causas button[aria-pressed=true]", ts);
-      tokenNuevo(f).then(function(tk) {
+      (window.AUREMAKK_MENSAJE ? window.AUREMAKK_MENSAJE({
+        tipo: ts ? "te-sirvio" : "escribinos",
+        herramienta: ruta.tipo === "herramienta" ? ruta.slug : "",
+        causa: causa ? IM_ES(causa) : "",
+        mensaje: texto,
+        correo: correo
+      }) : tokenNuevo(f).then(function(tk) {
         if (tk === "") throw 0;
         return fetch("/api/mensaje", {
           method: "POST",
@@ -3686,7 +3711,7 @@
             token: tk
           })
         });
-      }).then(function(r) {
+      })).then(function(r) {
         if (!r.ok) throw 0;
         return r.json();
       }).then(function(d) {
@@ -3710,7 +3735,7 @@
     return nombres[nombres.length - 1];
   }
   function contar(d) {
-    if (VISTA || navigator.onLine === false) return;
+    if (VISTA && !window.AUREMAKK_CONTAR || navigator.onLine === false) return;
     d.herramienta = ruta.tipo === "herramienta" ? ruta.slug : "portada";
     var tot = archivos.reduce(function(s, a) {
       return s + a.file.size;
@@ -3723,6 +3748,10 @@
       return IM_ES($(".desp-rotulo", x)).replace(/:$/, "") + ": " + IM_ES($(".desp-valor", x));
     }).join(" · ").slice(0, 600);
     try {
+      if (window.AUREMAKK_CONTAR) {
+        window.AUREMAKK_CONTAR(d);
+        return;
+      }
       var cuerpo = JSON.stringify(d);
       if (!(navigator.sendBeacon && navigator.sendBeacon("/api/contar", new Blob([ cuerpo ], {
         type: "application/json"
@@ -3764,7 +3793,7 @@
             $$(".ts-causas button", r).forEach(function(o) {
               o.setAttribute("aria-pressed", o === c);
             });
-            if (window.crossOriginIsolated) {
+            if (window.crossOriginIsolated && !window.AUREMAKK_MENSAJE) {
               if (!$(".ts-ir", r)) {
                 r.insertAdjacentHTML("beforeend", '<p class="ts-ir"><a href="' + (window.IM_URL ? IM_URL("/escribinos/") : "/escribinos/") + '">Escribinos</a>: contanos qué pasó, qué mejorarías o lo que quieras preguntar.</p>');
                 expandir($(".ts-ir", r));

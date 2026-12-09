@@ -626,11 +626,18 @@ export default {
       r2.headers.set("Cache-Control", "no-store");
       return r2;
     }
+    const propio = !/^\/(vendor|fuentes|img)\//.test(url.pathname) && /(\/|\.html|\.css|\.js|\.mjs|\.json)$/.test(url.pathname);
     if (/\.m?js$/.test(url.pathname)) {
       const r3 = new Response(resp.body, resp);
       r3.headers.set("Cross-Origin-Embedder-Policy", "require-corp");
       r3.headers.set("Cross-Origin-Resource-Policy", "same-origin");
+      if (propio) r3.headers.set("cache-control", "no-cache");
       return r3;
+    }
+    if (propio) {
+      const r = new Response(resp.body, resp);
+      r.headers.set("cache-control", "no-cache");
+      return r;
     }
     return resp;
   }
