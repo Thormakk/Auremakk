@@ -1757,7 +1757,7 @@
       }).indexOf(qq));
     }
     var valor = multi ? ninguna ? "Ninguna" : "Todas" : items[inicial];
-    var idiomas = rotulo === "Idioma del audio";
+    var idiomas = rotulo === "Idioma del audio" || rotulo === "Traducir a";
     if (idiomas) {
       var ORDEN = [ "id", "cs", "de", "en", "es", "fr", "it", "nl", "pl", "pt", "sk", "sv", "tr", "ru", "uk", "hi", "zh", "ja", "ko" ];
       var cd = function(x) {
@@ -1777,7 +1777,7 @@
           nom = nativo(cod);
           extra = ' data-idioma="' + esc(it.toLowerCase()) + '"';
         }
-        marca = cod ? '<img src="/img/banderas/' + cod + '.svg" alt="" width="20" height="20" loading="lazy">' : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
+        marca = cod ? '<img src="/img/banderas/' + cod + '.svg" alt="" width="20" height="20" loading="lazy">' : /^no /i.test(it) ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
       }
       return '<li role="option" tabindex="-1" aria-selected="' + sel + '"' + (!multi && k === inicial ? " data-inicial" : "") + extra + (cod ? ' data-no-traducir=""' : "") + ">" + marca + esc(nom) + "</li>";
     }).join("") + "</ul></div>";
@@ -2642,7 +2642,27 @@
       }
     };
     capa.alCancelar(function() {
-      if (enCurso) enCurso.cancelar();
+      if (enCurso !== yo || forzado) return;
+      yo.cancelar();
+      forzado = true;
+      try {
+        IMMotor.cancelar();
+      } catch (x) {}
+      capa.cerrar();
+      enCurso = null;
+      if (captura) {
+        var capC = captura;
+        captura = null;
+        capC.mal({
+          codigo: "cancelado"
+        }, "");
+        return;
+      }
+      contar({
+        accion: "procesar",
+        resultado: "cancelado"
+      });
+      aviso("Cancelado. Tus archivos siguen cargados.");
     });
     var alAvanzar = function(t) {
       capa.texto(t);

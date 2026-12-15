@@ -212,9 +212,15 @@
   }
   window.IMHerramientas = {};
   var H = window.IMHerramientas;
-  function idiomaElegido() {
-    var li = document.querySelector('.desp-idiomas li[aria-selected="true"]');
+  function idiomaDe(rotulo) {
+    var d = [].filter.call(document.querySelectorAll(".desp-idiomas"), function(x) {
+      return IM_ES(x.querySelector(".desp-rotulo")).replace(/:$/, "") === rotulo;
+    })[0];
+    var li = d && d.querySelector('li[aria-selected="true"]');
     return li && li.dataset.idioma || "";
+  }
+  function idiomaElegido() {
+    return idiomaDe("Idioma del audio");
   }
   function avanceVoz(av, texto) {
     return function(d) {
@@ -262,8 +268,8 @@
     return (v.match(/\d+/) || [])[0] || "auto";
   }
   function traducirSiPide(r, av) {
-    var v = (IM.opcion("Traducir a") || "").trim().toLowerCase();
-    if (!v || /^no /.test(v) || !IMMotor.traducir) return r;
+    var v = idiomaDe("Traducir a");
+    if (!v || !IMMotor.traducir) return r;
     var a = IMMotor.codigoIdioma(v);
     if (!a || a === r.codigo) return r;
     var l = tramosLimpios(r);
