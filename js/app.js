@@ -3168,7 +3168,7 @@
           level: 0
         } ];
       });
-      return new File([ fflate.zipSync(m) ], nombre || "resultados.zip", {
+      return new File([ fflate.zipSync(m) ], nombre || (window.IM_ARCHIVO ? IM_ARCHIVO("resultados") : "resultados") + ".zip", {
         type: "application/zip"
       });
     });
@@ -3188,7 +3188,7 @@
     var x = {
       files: files,
       nota: files.length === 1 ? files[0]._nota : "",
-      nombreZip: nombreZip || "resultados.zip",
+      nombreZip: nombreZip || (window.IM_ARCHIVO ? IM_ARCHIVO("resultados") : "resultados") + ".zip",
       nuevo: true
     };
     var n = files.length, pe = peso(pesoDe(x)), zip = x.nombreZip;
@@ -3943,10 +3943,10 @@
           return;
         }
         if (b[0] === "q") {
-          html += "<details><summary>" + esc(b[1]) + "</summary><p>" + esc(b[2]).replace(/support@thormakk\.dev/g, '<a href="mailto:support@thormakk.dev">support@thormakk.dev</a>') + "</p></details>";
+          html += "<details><summary>" + esc(b[1]) + "</summary><p>" + esc(TR(b[2])).replace(/support@thormakk\.dev/g, '<a href="mailto:support@thormakk.dev">support@thormakk.dev</a>') + "</p></details>";
           return;
         }
-        var t = esc(b[1]).replace(/(https?:\/\/[^\s]+?)([.,]?)(\s|$)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>$2$3').replace(/support@thormakk\.dev/g, '<a href="mailto:support@thormakk.dev">support@thormakk.dev</a>');
+        var t = esc(b[0] === "h2" || b[0] === "h1" ? b[1] : TR(b[1])).replace(/(https?:\/\/[^\s]+?)([.,]?)(\s|$)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>$2$3').replace(/support@thormakk\.dev/g, '<a href="mailto:support@thormakk.dev">support@thormakk.dev</a>');
         var ancla = b[0] === "h2" ? ' id="' + b[1].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + '"' : "";
         html += "<" + b[0] + ancla + ">" + t + "</" + b[0] + ">";
         if (b[0] === "h1") document.title = b[1] + " — Auremakk";

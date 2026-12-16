@@ -82,6 +82,11 @@
     return s;
   }
   window.TR = TR;
+  window.IM_ARCHIVO = function(es) {
+    if (L === "es") return es;
+    var k = "§archivo:" + es;
+    return Object.prototype.hasOwnProperty.call(D, k) ? D[k] : es;
+  };
   window.IM_ES = function(el) {
     if (!el) return "";
     return el.dataset && el.dataset.es != null && el.__trVisto === el.textContent ? el.dataset.es : el.textContent;

@@ -257,6 +257,9 @@
       return t.x;
     });
   }
+  function AR(es) {
+    return window.IM_ARCHIVO ? window.IM_ARCHIVO(es) : es;
+  }
   function T(s, a) {
     return window.IMT ? window.IMT(s, a) : a ? s.replace(/\{(\d)\}/g, function(m, n) {
       return a[+n];
@@ -702,7 +705,7 @@
         });
       }, {
         zip: false,
-        nombreZip: "subtitulos.zip"
+        nombreZip: AR("subtitulos") + ".zip"
       });
     }
   };
@@ -721,7 +724,7 @@
             av("Quitando el ruido: " + porc(p, 1) + " %.");
           }, av).then(function(u8) {
             return {
-              nombre: base(f.name) + "-sin-ruido." + fmt,
+              nombre: base(f.name) + "-" + AR("sin-ruido") + "." + fmt,
               blob: new Blob([ u8 ], {
                 type: MIME[fmt]
               })
@@ -729,7 +732,7 @@
           });
         });
       }, {
-        nombreZip: "sin-ruido.zip"
+        nombreZip: AR("sin-ruido") + ".zip"
       });
     }
   };
@@ -753,7 +756,7 @@
           };
         });
       }, {
-        nombreZip: "convertidos.zip"
+        nombreZip: AR("convertidos") + ".zip"
       });
     }
   };
@@ -770,7 +773,7 @@
           };
         });
       }, {
-        nombreZip: "audios.zip"
+        nombreZip: AR("audios") + ".zip"
       });
     }
   };
@@ -785,13 +788,13 @@
           throw e;
         }).then(function(b) {
           return {
-            nombre: base(f.name) + "-comprimido." + fmt,
+            nombre: base(f.name) + "-" + AR("comprimido") + "." + fmt,
             blob: b,
             nota: notaPeso(f.size, b.size)
           };
         });
       }, {
-        nombreZip: "comprimidos.zip"
+        nombreZip: AR("comprimidos") + ".zip"
       });
     }
   };
@@ -806,12 +809,12 @@
             return conFfmpeg(f, av, texto, x, fmt, "alta");
           }).then(function(b) {
             return {
-              nombre: base(f.name) + "-" + (typeof sufijo === "function" ? sufijo() : sufijo) + "." + fmt,
+              nombre: base(f.name) + "-" + (typeof sufijo === "function" ? sufijo() : AR(sufijo)) + "." + fmt,
               blob: b
             };
           });
         }, {
-          nombreZip: zip
+          nombreZip: AR(zip.replace(/\.zip$/, "")) + ".zip"
         });
       }
     };
@@ -845,8 +848,8 @@
     var v = parseFloat(String(IM.opcion("Velocidad") || "1").replace(",", ".")) || 1;
     var st = parseInt(String(IM.opcion("Tono") || "0").replace("−", "-"), 10) || 0, p = [];
     if (v !== 1) p.push(String(v).replace(".", ",") + "x");
-    if (st) p.push("tono" + (st > 0 ? "+" : "-") + Math.abs(st));
-    return p.join("-") || "velocidad";
+    if (st) p.push(AR("tono") + (st > 0 ? "+" : "-") + Math.abs(st));
+    return p.join("-") || AR("velocidad");
   }
   H["velocidad-y-tono"] = efecto("Aplicando", nombreVelTono, function() {
     var v = parseFloat(String(IM.opcion("Velocidad") || "1").replace(",", ".")) || 1;
@@ -918,7 +921,7 @@
           }, av).then(function(u8) {
             return {
               listos: [ avisoMp3(fs[0], {
-                nombre: base(fs[0].name) + "-unido." + fmt,
+                nombre: base(fs[0].name) + "-" + AR("unido") + "." + fmt,
                 blob: new Blob([ u8 ], {
                   type: MIME[fmt]
                 }),
@@ -1434,7 +1437,7 @@
           }, av).then(function(u8) {
             return {
               listos: [ avisoMp3(f, {
-                nombre: base(f.name) + "-cortado." + fmt,
+                nombre: base(f.name) + "-" + AR("cortado") + "." + fmt,
                 blob: new Blob([ u8 ], {
                   type: MIME[fmt]
                 }),
@@ -1496,7 +1499,7 @@
             var bl = new Blob(trozos, {
               type: mt.split(";")[0]
             });
-            if (bl.size) IM.agregar([ new File([ bl ], "grabacion-" + ++n + "." + e, {
+            if (bl.size) IM.agregar([ new File([ bl ], AR("grabacion") + "-" + ++n + "." + e, {
               type: bl.type.replace(/^video/, "audio")
             }) ]);
           };
@@ -1527,7 +1530,7 @@
           };
         });
       }, {
-        nombreZip: "grabaciones.zip"
+        nombreZip: AR("grabaciones") + ".zip"
       });
     }
   };
@@ -1654,14 +1657,14 @@
           av("Guardando: " + porc(p, 1) + " %.");
         }, av).then(function(u8) {
           return {
-            nombre: base(f.name).replace(/-editado$/, "") + "-editado." + fmt,
+            nombre: base(f.name).replace(new RegExp("-(editado|" + AR("editado").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")$"), "") + "-" + AR("editado") + "." + fmt,
             blob: new Blob([ u8 ], {
               type: MIME[fmt]
             })
           };
         });
       }, {
-        nombreZip: "etiquetas.zip"
+        nombreZip: AR("etiquetas") + ".zip"
       });
     }
   };
