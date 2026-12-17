@@ -2582,6 +2582,15 @@
     audio: function(e) {
       return (e.archivo ? e.archivo + ": " : "") + "no se pudo leer el audio de ese archivo.";
     },
+    "audio-pesado": function(e) {
+      return (e.archivo ? e.archivo + ": " : "") + "el navegador no pudo abrirlo porque pesa " + e.mb + " MB y no alcanzó la memoria de este equipo.";
+    },
+    "audio-codec": function(e) {
+      return (e.archivo ? e.archivo + ": " : "") + "el audio de este archivo está en formato " + e.codec + ", que este navegador no puede abrir.";
+    },
+    "audio-danado": function(e) {
+      return (e.archivo ? e.archivo + ": " : "") + "el archivo está dañado o incompleto, no se puede leer.";
+    },
     "sin-audio": function(e) {
       return (e.archivo ? e.archivo + ": " : "") + "no tiene audio.";
     },

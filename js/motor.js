@@ -94,6 +94,11 @@
       }) : e;
     })).then(function(ents) {
       return correrConRespaldo(ents, args, salida, alAvanzar, alCargar);
+    }).catch(function(e) {
+      if (!e || e.codigo !== "audio") throw e;
+      return refinarEntradas(entradas, e, alCargar).then(function(x) {
+        throw x;
+      });
     });
   }
   function correrConRespaldo(entradas, args, salida, alAvanzar, alCargar) {
@@ -124,6 +129,81 @@
         throw e;
       });
     });
+  }
+  function sondear(f, alCargar) {
+    return motor(alCargar).then(function(m) {
+      var punto = "/sonda" + ++nMontaje, nombre = nombreSeguro(f.name || "x.bin"), log = [], limpio = false;
+      var oy = function(x) {
+        log.push(x.message);
+        if (log.length > 120) log.shift();
+      };
+      function limpiar() {
+        if (limpio) return Promise.resolve();
+        limpio = true;
+        m.off("log", oy);
+        return m.unmount(punto).catch(function() {}).then(function() {
+          return m.deleteDir(punto).catch(function() {});
+        });
+      }
+      m.on("log", oy);
+      return m.createDir(punto).then(function() {
+        return m.mount("WORKERFS", {
+          files: [ new File([ f ], nombre) ]
+        }, punto);
+      }).then(function() {
+        return m.exec([ "-hide_banner", "-i", punto + "/" + nombre ]);
+      }).then(function() {}, function() {
+        ff = null;
+        try {
+          m.terminate();
+        } catch (x) {}
+      }).then(function() {
+        var t = log.join("\n");
+        return limpiar().then(function() {
+          return t;
+        }, function() {
+          return t;
+        });
+      });
+    });
+  }
+  var COD_COMUN = /^(aac|mp3|opus|vorbis|flac|pcm_\w+)$/i;
+  function refinar(f, e, alCargar) {
+    if (!(f instanceof Blob) || !e || e.codigo !== "audio") return Promise.resolve(e);
+    return sondear(f, alCargar).then(function(t) {
+      var hayAudio = /Stream #\d+:\d+[^\n]*: Audio:/.test(t), hayVideo = /Stream #\d+:\d+[^\n]*: Video:/.test(t);
+      var cod = (t.match(/Stream #\d+:\d+[^\n]*: Audio: ([A-Za-z0-9_]+)/) || [])[1] || "";
+      var r;
+      if (!hayAudio && !hayVideo && /moov atom not found|Invalid data found when processing input|partial file/i.test(t)) r = {
+        codigo: "audio-danado"
+      }; else if (!hayAudio && hayVideo) r = {
+        codigo: "sin-audio"
+      }; else if (hayAudio && !COD_COMUN.test(cod)) r = {
+        codigo: "audio-codec",
+        codec: cod.toUpperCase()
+      }; else if (hayAudio && f.size > 200 * 1048576) r = {
+        codigo: "audio-pesado",
+        mb: Math.round(f.size / 1048576)
+      }; else r = e;
+      if (r !== e) {
+        r.archivo = f.name;
+        r.detalle = e.detalle;
+      }
+      return r;
+    }, function() {
+      return e;
+    });
+  }
+  function refinarEntradas(entradas, e, alCargar) {
+    var blobs = entradas.filter(function(x) {
+      return x instanceof Blob;
+    }), cadena = Promise.resolve(e);
+    blobs.forEach(function(b) {
+      cadena = cadena.then(function(r) {
+        return r !== e ? r : refinar(b, e, alCargar);
+      });
+    });
+    return cadena;
   }
   function esDeVideo(f) {
     return /^video\//.test(f.type || "") || /\.(mp4|m4v|mov|3gp)$/i.test(f.name || "");
@@ -356,6 +436,10 @@
     return conCopiaDeRespaldo(f, alCargar, abrir).catch(function() {
       return correr([ f ], [ "-i", "{0}", "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le" ], "salida.raw", null, alCargar).then(function(u8) {
         return new Float32Array(u8.buffer, u8.byteOffset, Math.floor(u8.byteLength / 4));
+      });
+    }).catch(function(e) {
+      return refinar(f, e, alCargar).then(function(x) {
+        throw x;
       });
     });
   }

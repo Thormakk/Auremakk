@@ -60,7 +60,7 @@
       var t = MOLDES[i].t, sirve = true;
       MOLDES[i].orden.forEach(function(n, j) {
         var v = r[j + 1], tv = v;
-        if (/[A-Za-zÁÉÍÓÚáéíóúñ]{2}/.test(v) && !/\.[A-Za-z0-9]{2,5}$/.test(v) && !NO_TEXTO.test(v)) {
+        if (/[A-Za-zÁÉÍÓÚáéíóúñ]{2}/.test(v) && !/\.[A-Za-z0-9]{2,5}$/.test(v) && !NO_TEXTO.test(v) && !/^[A-Z][A-Z0-9._+-]{1,11}$/.test(v)) {
           tv = v === s ? v : TR(v, true);
           if (tv === v && !Object.prototype.hasOwnProperty.call(D, v)) sirve = false;
         }
