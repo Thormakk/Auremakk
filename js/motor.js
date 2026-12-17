@@ -84,13 +84,26 @@
     return "e" + ++nro + "." + (String(n).match(/\.(\w{1,5})$/) || [ , "bin" ])[1].toLowerCase();
   }
   function correr(entradas, args, salida, alAvanzar, alCargar) {
+    return Promise.all(entradas.map(function(e) {
+      return e instanceof Blob && esDeVideo(e) && e.size > GRANDE ? audioCopiado(e, alCargar).then(function(b) {
+        return new File([ b ], "audio.m4a", {
+          type: "audio/mp4"
+        });
+      }, function() {
+        return e;
+      }) : e;
+    })).then(function(ents) {
+      return correrConRespaldo(ents, args, salida, alAvanzar, alCargar);
+    });
+  }
+  function correrConRespaldo(entradas, args, salida, alAvanzar, alCargar) {
     return correr1(entradas, args, salida, alAvanzar, alCargar).catch(function(e) {
       var m = e && e.detalle && e.detalle.match(/Decoder \(codec (\w+)\) not found for input stream #(\d+):(\d+)/);
       if (!m) throw e;
       var i = +m[2], ent = entradas[i];
       if (!ent || ent.wavDelNavegador || !(ent instanceof Blob)) throw e;
       var hz = (e.detalle.match(new RegExp("Stream #" + i + ":" + m[3] + "[^\\n]*?Audio: " + m[1] + "[^\\n]*?(\\d+) Hz")) || [])[1];
-      return wavDelNavegador(ent, +hz || 48e3).then(function(w) {
+      return wavDelNavegador(ent, +hz || 48e3, alCargar).then(function(w) {
         var otras = entradas.slice();
         otras[i] = w;
         return correr(otras, args, salida, alAvanzar, alCargar);
@@ -99,11 +112,73 @@
       });
     });
   }
-  function wavDelNavegador(f, hz) {
-    return f.arrayBuffer().then(function(ab) {
-      var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-      return new Ctx(2, 1, hz).decodeAudioData(ab);
-    }).then(function(b) {
+  var GRANDE = 1e3 * 1048576;
+  function conCopiaDeRespaldo(f, alCargar, abrir) {
+    var copiable = esDeVideo(f);
+    if (copiable && f.size > GRANDE) return audioCopiado(f, alCargar).then(abrir).catch(function() {
+      return abrir(f);
+    });
+    return abrir(f).catch(function(e) {
+      if (!copiable) throw e;
+      return audioCopiado(f, alCargar).then(abrir).catch(function() {
+        throw e;
+      });
+    });
+  }
+  function esDeVideo(f) {
+    return /^video\//.test(f.type || "") || /\.(mp4|m4v|mov|3gp)$/i.test(f.name || "");
+  }
+  var nMontaje = 0;
+  function audioCopiado(f, alCargar) {
+    return motor(alCargar).then(function(m) {
+      var punto = "/montaje" + ++nMontaje, nombre = nombreSeguro(f.name || "x.mp4"), salida = "audio" + nMontaje + ".m4a", limpio = false;
+      function limpiar() {
+        if (limpio) return Promise.resolve();
+        limpio = true;
+        return Promise.resolve().then(function() {
+          return m.deleteFile(salida).catch(function() {});
+        }).then(function() {
+          return m.unmount(punto).catch(function() {});
+        }).then(function() {
+          return m.deleteDir(punto).catch(function() {});
+        });
+      }
+      return m.createDir(punto).then(function() {
+        return m.mount("WORKERFS", {
+          files: [ new File([ f ], nombre) ]
+        }, punto);
+      }).then(function() {
+        return m.exec([ "-hide_banner", "-y", "-i", punto + "/" + nombre, "-vn", "-map", "0:a:0", "-c:a", "copy", salida ]);
+      }).then(function(cod) {
+        if (cod !== 0) throw {
+          codigo: "audio"
+        };
+        return m.readFile(salida);
+      }).then(function(u8) {
+        return limpiar().then(function() {
+          return new Blob([ u8 ], {
+            type: "audio/mp4"
+          });
+        });
+      }, function(e) {
+        ff = null;
+        try {
+          m.terminate();
+        } catch (x) {}
+        throw e || {
+          codigo: "audio"
+        };
+      });
+    });
+  }
+  function wavDelNavegador(f, hz, alCargar) {
+    function abrir(g) {
+      return g.arrayBuffer().then(function(ab) {
+        var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        return new Ctx(2, 1, hz).decodeAudioData(ab);
+      });
+    }
+    return conCopiaDeRespaldo(f, alCargar, abrir).then(function(b) {
       var k = b.numberOfChannels, n = b.length, datos = new ArrayBuffer(44 + n * k * 2), v = new DataView(datos);
       function txt(o, t) {
         for (var j = 0; j < t.length; j++) v.setUint8(o + j, t.charCodeAt(j));
@@ -263,19 +338,22 @@
     });
   }
   function audio16k(f, alCargar) {
-    return f.arrayBuffer().then(function(ab) {
-      var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-      var ctx = new Ctx(1, 16e3, 16e3);
-      return ctx.decodeAudioData(ab).then(function(b) {
-        if (b.numberOfChannels === 1) return b.getChannelData(0).slice();
-        var n = b.length, out = new Float32Array(n), k = b.numberOfChannels;
-        for (var c = 0; c < k; c++) {
-          var d = b.getChannelData(c);
-          for (var i = 0; i < n; i++) out[i] += d[i] / k;
-        }
-        return out;
+    function abrir(g) {
+      return g.arrayBuffer().then(function(ab) {
+        var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        var ctx = new Ctx(1, 16e3, 16e3);
+        return ctx.decodeAudioData(ab).then(function(b) {
+          if (b.numberOfChannels === 1) return b.getChannelData(0).slice();
+          var n = b.length, out = new Float32Array(n), k = b.numberOfChannels;
+          for (var c = 0; c < k; c++) {
+            var d = b.getChannelData(c);
+            for (var i = 0; i < n; i++) out[i] += d[i] / k;
+          }
+          return out;
+        });
       });
-    }).catch(function() {
+    }
+    return conCopiaDeRespaldo(f, alCargar, abrir).catch(function() {
       return correr([ f ], [ "-i", "{0}", "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le" ], "salida.raw", null, alCargar).then(function(u8) {
         return new Float32Array(u8.buffer, u8.byteOffset, Math.floor(u8.byteLength / 4));
       });
@@ -336,6 +414,7 @@
     cancelar: cancelar,
     datosDe: datosDe,
     audio16k: audio16k,
+    audioCopiado: audioCopiado,
     transcribir: transcribir,
     formatoRaro: function() {
       return false;
